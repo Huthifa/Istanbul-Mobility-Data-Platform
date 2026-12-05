@@ -1,0 +1,8 @@
+.venv/
+.terraform/
+*.tfstate*
+data/
+.ipynb_checkpoints/
+target/
+logs/
+dbt_packages/
