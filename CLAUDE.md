@@ -1,1 +1,85 @@
+# Istanbul Mobility Data Platform
 
+A serverless data pipeline on AWS that collects Istanbul's public transport and traffic data
+from the İBB Open Data Portal every day, models it in SQL with dbt, tests its quality, and
+publishes a static report. Built solo in 14 days by Huthifa, **to learn** SQL and data engineering.
+
+## How to work with me (most important)
+
+I am learning. The goal is that I understand everything in this repo, not that it gets written fast.
+
+1. **Explain before writing.** Explain the concept and the approach in a few sentences, then wait.
+2. **Don't write whole files unless asked.** Point at what to change, or write small pieces.
+3. **I write the core logic.** Always by hand: IAM policies, dbt SQL models, data tests,
+   and the "which files are new" logic in ingestion. You may do boilerplate (config, test
+   scaffolding, repetitive Terraform blocks, workflow YAML) when asked, and review everything.
+4. **Review, don't rubber-stamp.** Point out real problems, including security and cost.
+5. **Never run anything I can't explain.** Especially `terraform apply`/`destroy` and anything
+   touching IAM. Show the command and explain it; I run it.
+
+## AWS rules
+
+- Account `885069197789`, AWS's new experience (Builder ID sign-in, no IAM users).
+  Region **eu-north-1** (Stockholm) for everything. Local CLI access via `aws login`.
+- Shared with Job Market Radar. Every resource name starts with `imdp-`, and every resource is
+  tagged `project = "istanbul-mobility-data"` and `owner = "huthifa"` (via `default_tags`).
+  Never modify anything named `jmr-`.
+- Free plan with credits. Target cost: under $1/month. Nothing that bills by the hour
+  (NAT gateways, load balancers, RDS, always-on containers, public IPv4) without asking first.
+- Athena queries go through the `imdp-` workgroup, which has a per-query scan limit.
+- Never use root credentials or long-term access keys.
+
+## Architecture
+
+- **Source:** İBB Open Data Portal (CKAN). Datasets: `hourly-public-transport-data-set`,
+  `istanbul-trafik-indeksi`. File list via `/api/3/action/package_show?id=<slug>`.
+- **Ingestion:** Lambda, scheduled daily 06:00 Europe/Istanbul (UTC+3) by EventBridge Scheduler.
+  Downloads only new files. Safe to rerun.
+- **Lake:** S3 `raw` (CSV as downloaded, never edited) → `clean` (Parquet, typed) →
+  dbt marts in Athena. Partitions: `<dataset>/year=YYYY/month=MM/`. Glue partition projection.
+- **Transform:** dbt-athena in `dbt/`. Schemas: `dev_huthifa` (me), `prod` (pipeline), `pr_<n>` (CI).
+- **Report:** `report/` builds a static HTML page published to GitHub Pages.
+- **Alerts:** failures email me through SNS.
+
+## Data notes
+
+- `transport_type_id`: 1 = road, 2 = rail, 3 = sea.
+- `road_type`: transfer vs normal (no transfer) journey.
+- TODO after Day 0: file size per month, row count per month, when new months appear, known gaps.
+
+## Repo layout
+
+```
+infra/            Terraform (infra/bootstrap/ = state bucket, local state, don't touch)
+ingest/           Lambda code + unit tests
+dbt/              dbt project
+report/           report builder
+.github/workflows CI/CD
+```
+
+## Infrastructure
+
+- State: S3 bucket `imdp-tfstate-885069197789`, key `main/terraform.tfstate`, `use_lockfile = true`.
+- Until Day 9 I apply from my laptop. From Day 9, merging to `main` applies through GitHub Actions
+  (OIDC roles `imdp-gha-plan` for PRs, `imdp-gha-deploy` for `main`), and I only plan locally.
+
+## Before every push
+
+```powershell
+aws login
+terraform -chdir=infra fmt -check; terraform -chdir=infra validate; terraform -chdir=infra plan
+ruff check .
+python -m pytest ingest
+cd dbt; dbt build; cd ..
+```
+
+## Conventions
+
+- Never commit to `main`. Branch (`infra/<topic>`, `ingest/<topic>`, `dbt/<topic>`, `chore/<topic>`),
+  PR, CI green, merge. Commit at the end of every working session.
+- Add files by name, never `git add .`.
+- Files are UTF-8 without BOM, LF line endings. Don't create files with PowerShell's `>` (writes UTF-16).
+- `.gitignore` patterns without a leading `/` match at any depth; anchor root-only folders (`/data/`).
+- If I ran `aws configure export-credentials ... | Invoke-Expression`, remove those env variables
+  afterwards, or Terraform keeps using them after they expire.
+- Never commit Terraform state, `.env`, keys or downloaded data.
