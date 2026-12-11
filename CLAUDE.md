@@ -1,8 +1,8 @@
 # Istanbul Mobility Data Platform
 
 A serverless data pipeline on AWS that collects Istanbul's public transport and traffic data
-from the İBB Open Data Portal every day, models it in SQL with dbt, tests its quality, and
-publishes a static report. Built solo in 14 days by Huthifa, **to learn** SQL and data engineering.
+from the İBB Open Data Portal and traffic API, models it in SQL with dbt, tests its quality, and
+publishes a static report. Built solo in 7 days by Huthifa, **to learn** SQL and data engineering.
 
 ## How to work with me (most important)
 
@@ -26,32 +26,36 @@ I am learning. The goal is that I understand everything in this repo, not that i
   Never modify anything named `jmr-`.
 - Free plan with credits. Target cost: under $1/month. Nothing that bills by the hour
   (NAT gateways, load balancers, RDS, always-on containers, public IPv4) without asking first.
-- Athena queries go through the `imdp-` workgroup, which has a per-query scan limit.
+- Account limit: Lambda memory max **512 MB** (free plan). Code must stream, never load whole files into memory.
+- Athena queries go through the `imdp` workgroup: 10 GB per-query limit (a month of raw CSV is up to 1.8 GB).
+- GitHub Actions uses OIDC role `imdp-gha-ingest`: trusted only for
+  `repo:Huthifa/Istanbul-Mobility-Data-Platform:ref:refs/heads/main`, can only list/read/write the raw bucket.
+  Max session 12 h (long backfills).
 - Never use root credentials or long-term access keys.
-
 
 ## Architecture
 
-- **Source:** İBB Open Data Portal (CKAN). Datasets: `hourly-public-transport-data-set`,
-  `istanbul-trafik-indeksi`. File list via `/api/3/action/package_show?id=<slug>`.
+- **Sources:** İBB Open Data Portal (CKAN) dataset `hourly-public-transport-data-set` (frozen archive),
+  file list via `/api/3/action/package_show?id=<slug>`; and the live traffic index API (see Data notes).
 - **Ingestion:** a self-hosted GitHub Actions runner on my laptop (`istanbul-laptop`, label `imdp-turkey`),
   because data.ibb.gov.tr and api.ibb.gov.tr block non-Turkish / cloud IPs (tested from Lambda in
   eu-north-1 and from GitHub-hosted runners: connection timeouts). Workflow `.github/workflows/ingest.yml`,
   daily 03:00 UTC (06:00 Istanbul) + manual runs; jobs wait up to 24 h if the laptop is off.
   Code: `ingest/handler.py`, entry point `ingest/run.py` (options via `INGEST_ONLY`, `INGEST_SINCE`, `INGEST_DAYS`).
   Downloads only new or changed files (resource id + `last_modified` stored as S3 metadata). Safe to rerun.
-- **Raw layout:** `hourly_transport/year=YYYY/month=MM/data.csv.gz` (one file per month, gzipped);
-  `traffic_index_{hourly,daily}/fetch_date=YYYY-MM-DD/last_<N>d.json` (one JSON object per line).
+- **Raw layout:** `hourly_transport/year=YYYY/month=MM/data.csv.gz` (one file per month, gzipped; a re-uploaded
+  month overwrites the old copy); `traffic_index_{hourly,daily}/fetch_date=YYYY-MM-DD/last_<N>d.json`
+  (one JSON object per line). Raw content is never changed, only compressed.
 - **Lambda `imdp-ingest`:** deployed but can't reach İBB. To be repurposed on Day 3 (S3 event → Athena conversion).
-- **Lake:** S3 `raw` (CSV as downloaded, never edited) → `clean` (Parquet, typed) →
-  dbt marts in Athena. Partitions: `<dataset>/year=YYYY/month=MM/`. Glue partition projection.
+- **Lake:** S3 `raw` → `clean` (Parquet, typed, converted by Athena) → dbt marts in Athena.
+  Glue partition projection on clean tables.
 - **Transform:** dbt-athena in `dbt/`. Schemas: `dev_huthifa` (me), `prod` (pipeline), `pr_<n>` (CI).
 - **Report:** `report/` builds a static HTML page published to GitHub Pages.
-- **Alerts:** failures email me through SNS.
+- **Alerts:** for now, GitHub emails me when a workflow fails. From Day 4: CloudWatch alarms → SNS email.
 
 ## Data notes
 
-Full details: `notebooks/day0_explore.ipynb`, `docs/report-questions.md`.
+Full details: `notebooks/day0_explore.ipynb`, `docs/report-questions.md`, `docs/numbers.md`.
 
 - **Transport** (`hourly-public-transport-data-set`): 60 monthly CSVs, Jan 2020 – Dec 2024, frozen since Jan 2025.
   ~68 GB total, up to 1.8 GB / ~18M rows per month. Month is only in the Turkish file name ("Ocak 2020 ...").
@@ -61,23 +65,24 @@ Full details: `notebooks/day0_explore.ipynb`, `docs/report-questions.md`.
 - Reliable range: Jan 2020 – Jul 2024, minus Oct 2021 (truncated). Aug–Oct 2024 partial, Nov–Dec 2024 empty.
 - **Traffic index API** (live): `https://api.ibb.gov.tr/tkmservices/api/TrafficData/v1/TrafficIndexHistory/{days}/{period}`.
   Rolling window (`N/H` = 24N+1 rows). Daily data since Dec 2015, hourly since ≥ Nov 2025. Times are Istanbul local, no TZ.
-  ~27 missing days / hours. Header says XML, body is JSON.
-- Athena workgroup `imdp`: 10 GB per-query limit (a month of raw CSV is up to 1.8 GB).
+  ~27 missing days / hours. Header says XML, body is JSON. Needs `Accept: application/json` and a real User-Agent.
 
 ## Repo layout
 
 ```
 infra/            Terraform (infra/bootstrap/ = state bucket, local state, don't touch)
-ingest/           Lambda code + unit tests
+ingest/           Ingestion code (runs on the self-hosted runner) + unit tests in ingest/tests/
 dbt/              dbt project
 report/           report builder
-.github/workflows CI/CD
+docs/             report questions, real numbers
+notebooks/        Day 0 exploration
+.github/workflows CI/CD and the ingest workflow
 ```
 
 ## Infrastructure
 
 - State: S3 bucket `imdp-tfstate-885069197789`, key `main/terraform.tfstate`, `use_lockfile = true`.
-- Until Day 9 I apply from my laptop. From Day 9, merging to `main` applies through GitHub Actions
+- Until Day 4 I apply from my laptop. From Day 4, merging to `main` applies through GitHub Actions
   (OIDC roles `imdp-gha-plan` for PRs, `imdp-gha-deploy` for `main`), and I only plan locally.
 
 ## Before every push
@@ -100,4 +105,10 @@ cd dbt; dbt build; cd ..
 - If I ran `aws configure export-credentials ... | Invoke-Expression`, remove those env variables
   afterwards, or Terraform keeps using them after they expire.
 - Never commit Terraform state, `.env`, keys or downloaded data.
-
+- **Never add a `pull_request` trigger to a workflow that uses the self-hosted runner.** Runner workflows only
+  use `schedule` and `workflow_dispatch`. Fork PRs need approval (repo setting).
+- Workflow inputs go into scripts through `env:`, never pasted into `run:` lines (shell injection).
+- Don't create AWS clients at import time; create them on first use. Unit tests and CI must import code without AWS credentials.
+- boto3 with `aws login` needs `pip install "botocore[crt]"`.
+- The runner needs `Set-ExecutionPolicy RemoteSigned -Scope LocalMachine` (it runs as NETWORK SERVICE, not my user).
+- Run tests from the repo root: `python -m pytest ingest`.
