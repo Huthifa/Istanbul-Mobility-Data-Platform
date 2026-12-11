@@ -1,0 +1,58 @@
+name: ingest
+
+on:
+  schedule:
+    - cron: "0 3 * * *" # 03:00 UTC = 06:00 Istanbul; waits up to 24 h if the laptop is off
+  workflow_dispatch:
+    inputs:
+      only:
+        description: "Dataset (empty = all): hourly_transport, traffic_index_hourly, traffic_index_daily"
+        required: false
+        default: ""
+      since:
+        description: "Transport only: first month to process, YYYY-MM"
+        required: false
+        default: ""
+      days:
+        description: "Traffic API only: days to fetch (backfill: 4000 daily, 400 hourly)"
+        required: false
+        default: ""
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: ingest
+  cancel-in-progress: false
+
+jobs:
+  ingest:
+    runs-on: [self-hosted, imdp-turkey]
+    timeout-minutes: 720
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: python -m pip install boto3
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::885069197789:role/imdp-gha-ingest
+          aws-region: eu-north-1
+          role-duration-seconds: 21600
+
+      - name: Run ingestion
+        env:
+          RAW_BUCKET: imdp-raw-885069197789
+          INGEST_ONLY: ${{ inputs.only }}
+          INGEST_SINCE: ${{ inputs.since }}
+          INGEST_DAYS: ${{ inputs.days }}
+        run: python -m ingest.run
