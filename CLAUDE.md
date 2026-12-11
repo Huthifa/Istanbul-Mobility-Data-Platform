@@ -28,6 +28,7 @@ I am learning. The goal is that I understand everything in this repo, not that i
   (NAT gateways, load balancers, RDS, always-on containers, public IPv4) without asking first.
 - Athena queries go through the `imdp-` workgroup, which has a per-query scan limit.
 - Never use root credentials or long-term access keys.
+- Account limit: Lambda memory max **512 MB** (free plan). Code must stream, never load whole files.
 
 ## Architecture
 
@@ -92,3 +93,5 @@ cd dbt; dbt build; cd ..
 - If I ran `aws configure export-credentials ... | Invoke-Expression`, remove those env variables
   afterwards, or Terraform keeps using them after they expire.
 - Never commit Terraform state, `.env`, keys or downloaded data.
+- Don't create AWS clients at import time; create them on first use. Unit tests and CI must import code without AWS credentials.
+- boto3 with `aws login` needs `pip install "botocore[crt]"`.

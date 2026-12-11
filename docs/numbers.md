@@ -18,6 +18,12 @@ Query: passages per transport mode (`SUM(number_of_passage)` grouped by `transpo
 CSV has to be read whole: ~88% of the bytes scanned were columns the query didn't use.
 Results match pandas exactly: road 24,539,425 · rail 20,255,932 · sea 1,355,123.
 
+## Day 2: ingestion from the self-hosted runner
+
+| Month | Downloaded (bytes_in) | Stored gzipped (bytes_out) | Compression | Seconds |
+|---|---|---|---|---|
+| 2024-09 | ... | ... | ...× | ... |
+
 ## Day 3: same query on Parquet
 
 | Metric | CSV | Parquet |
