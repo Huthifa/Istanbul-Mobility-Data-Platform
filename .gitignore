@@ -8,3 +8,5 @@ dbt/target/
 dbt/logs/
 dbt/dbt_packages/
 /infra/build/
+__pycache__/
+.pytest_cache/
