@@ -28,13 +28,23 @@ I am learning. The goal is that I understand everything in this repo, not that i
   (NAT gateways, load balancers, RDS, always-on containers, public IPv4) without asking first.
 - Athena queries go through the `imdp-` workgroup, which has a per-query scan limit.
 - Never use root credentials or long-term access keys.
+- - Account limit: Lambda memory max **512 MB** (free plan). Code must stream, never load whole files into memory.
+- GitHub Actions uses OIDC role `imdp-gha-ingest`: trusted only for `repo:Huthifa/Istanbul-Mobility-Data-Platform:ref:refs/heads/main`,
+  can only list/read/write the raw bucket. Max session 12 h (long backfills).
 
 ## Architecture
 
 - **Source:** İBB Open Data Portal (CKAN). Datasets: `hourly-public-transport-data-set`,
   `istanbul-trafik-indeksi`. File list via `/api/3/action/package_show?id=<slug>`.
-- **Ingestion:** Lambda, scheduled daily 06:00 Europe/Istanbul (UTC+3) by EventBridge Scheduler.
-  Downloads only new files. Safe to rerun.
+- **Ingestion:** a self-hosted GitHub Actions runner on my laptop (`istanbul-laptop`, label `imdp-turkey`),
+  because data.ibb.gov.tr and api.ibb.gov.tr block non-Turkish / cloud IPs (tested from Lambda in
+  eu-north-1 and from GitHub-hosted runners: connection timeouts). Workflow `.github/workflows/ingest.yml`,
+  daily 03:00 UTC (06:00 Istanbul) + manual runs; jobs wait up to 24 h if the laptop is off.
+  Code: `ingest/handler.py`, entry point `ingest/run.py` (options via `INGEST_ONLY`, `INGEST_SINCE`, `INGEST_DAYS`).
+  Downloads only new or changed files (resource id + `last_modified` stored as S3 metadata). Safe to rerun.
+- **Raw layout:** `hourly_transport/year=YYYY/month=MM/data.csv.gz` (one file per month, gzipped);
+  `traffic_index_{hourly,daily}/fetch_date=YYYY-MM-DD/last_<N>d.json` (one JSON object per line).
+- **Lambda `imdp-ingest`:** deployed but can't reach İBB. To be repurposed on Day 3 (S3 event → Athena conversion).
 - **Lake:** S3 `raw` (CSV as downloaded, never edited) → `clean` (Parquet, typed) →
   dbt marts in Athena. Partitions: `<dataset>/year=YYYY/month=MM/`. Glue partition projection.
 - **Transform:** dbt-athena in `dbt/`. Schemas: `dev_huthifa` (me), `prod` (pipeline), `pr_<n>` (CI).
@@ -92,3 +102,10 @@ cd dbt; dbt build; cd ..
 - If I ran `aws configure export-credentials ... | Invoke-Expression`, remove those env variables
   afterwards, or Terraform keeps using them after they expire.
 - Never commit Terraform state, `.env`, keys or downloaded data.
+- - **Never add a `pull_request` trigger to a workflow that uses the self-hosted runner.** Runner workflows only
+  use `schedule` and `workflow_dispatch`. Fork PRs need approval (repo setting).
+- Workflow inputs go into scripts through `env:`, never pasted into `run:` lines (shell injection).
+- Don't create AWS clients at import time; create them on first use. Unit tests and CI must import code without AWS credentials.
+- boto3 with `aws login` needs `pip install "botocore[crt]"`.
+- The runner needs `Set-ExecutionPolicy RemoteSigned -Scope LocalMachine` (it runs as NETWORK SERVICE, not my user).
+- Run tests from the repo root: `python -m pytest ingest`.
