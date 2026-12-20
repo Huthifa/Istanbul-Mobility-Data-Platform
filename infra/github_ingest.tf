@@ -3,7 +3,8 @@ data "aws_iam_openid_connect_provider" "github" {
   url = "https://token.actions.githubusercontent.com"
 }
 
-# WHO may use this role: only workflows running on main in this repo
+# WHO may use this role: only workflows running on main in this repo.
+# GitHub's sub claim includes immutable IDs: owner Huthifa = 29282784, repo = 1485004484.
 data "aws_iam_policy_document" "gha_ingest_trust" {
   statement {
     actions = ["sts:AssumeRoleWithWebIdentity"]
@@ -22,7 +23,7 @@ data "aws_iam_policy_document" "gha_ingest_trust" {
     condition {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = ["repo:Huthifa/Istanbul-Mobility-Data-Platform:ref:refs/heads/main"]
+      values   = ["repo:Huthifa@29282784/Istanbul-Mobility-Data-Platform@1485004484:ref:refs/heads/main"]
     }
   }
 }
