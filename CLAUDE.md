@@ -29,8 +29,10 @@ I am learning. The goal is that I understand everything in this repo, not that i
 - Account limit: Lambda memory max **512 MB** (free plan). Code must stream, never load whole files into memory.
 - Athena queries go through the `imdp` workgroup: 10 GB per-query limit (a month of raw CSV is up to 1.8 GB).
 - GitHub Actions uses OIDC role `imdp-gha-ingest`: trusted only for
-  `repo:Huthifa/Istanbul-Mobility-Data-Platform:ref:refs/heads/main`, can only list/read/write the raw bucket.
-  Max session 12 h (long backfills).
+  `repo:Huthifa@29282784/Istanbul-Mobility-Data-Platform@1485004484:ref:refs/heads/main`,
+  can only list/read/write the raw bucket. Max session 12 h (long backfills).
+  GitHub's OIDC `sub` includes immutable owner/repo IDs; the plain `repo:owner/name:...` format doesn't match.
+  New roles (Day 4 plan/deploy) must use the same format.
 - Never use root credentials or long-term access keys.
 
 ## Architecture
@@ -110,7 +112,8 @@ cd dbt; dbt build; cd ..
 - Workflow inputs go into scripts through `env:`, never pasted into `run:` lines (shell injection).
 - Don't create AWS clients at import time; create them on first use. Unit tests and CI must import code without AWS credentials.
 - boto3 with `aws login` needs `pip install "botocore[crt]"`.
-- The runner needs `Set-ExecutionPolicy RemoteSigned -Scope LocalMachine` (it runs as NETWORK SERVICE, not my user).
-- Run tests from the repo root: `python -m pytest ingest`.
+- The runner can't install software (NETWORK SERVICE, no admin). Python 3.13 is installed machine-wide in
+  `C:\Program Files\Python313`; the workflow makes a venv `.venv-runner` per run. Don't use `actions/setup-python`.
+  (3.12 is installed per-user for development; Windows allows one install per version, so the runner uses 3.13.)- Run tests from the repo root: `python -m pytest ingest`.
 - - The runner can't install software (NETWORK SERVICE, no admin). Python is installed machine-wide in
   `C:\Program Files\Python312`; the workflow makes a venv `.venv-runner` per run. Don't use `actions/setup-python`.
