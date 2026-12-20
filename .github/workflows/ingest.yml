@@ -48,3 +48,9 @@ jobs:
           role-duration-seconds: 43200 # 12 h, same as the job timeout and the role's max session
 
       - name: Run ingestion
+        env:
+          RAW_BUCKET: imdp-raw-885069197789
+          INGEST_ONLY: ${{ inputs.only }}
+          INGEST_SINCE: ${{ inputs.since }}
+          INGEST_DAYS: ${{ inputs.days }}
+        run: .\.venv-runner\Scripts\python.exe -m ingest.run
