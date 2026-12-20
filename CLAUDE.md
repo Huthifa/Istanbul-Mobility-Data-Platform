@@ -115,5 +115,7 @@ cd dbt; dbt build; cd ..
 - The runner can't install software (NETWORK SERVICE, no admin). Python 3.13 is installed machine-wide in
   `C:\Program Files\Python313`; the workflow makes a venv `.venv-runner` per run. Don't use `actions/setup-python`.
   (3.12 is installed per-user for development; Windows allows one install per version, so the runner uses 3.13.)- Run tests from the repo root: `python -m pytest ingest`.
-- - The runner can't install software (NETWORK SERVICE, no admin). Python is installed machine-wide in
-  `C:\Program Files\Python312`; the workflow makes a venv `.venv-runner` per run. Don't use `actions/setup-python`.
+- The runner can't install software (NETWORK SERVICE, no admin). Python 3.13 is installed machine-wide in
+  `C:\Program Files\Python313`; the workflow makes a venv `.venv-runner` per run. Don't use `actions/setup-python`.
+  (3.12 is installed per-user for development; Windows allows one install per version, so the runner uses 3.13.)
+- Run tests from the repo root: `python -m pytest ingest`.
