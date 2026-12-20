@@ -38,19 +38,13 @@ jobs:
 
       - name: Create Python environment
         run: |
-          & "C:\Program Files\Python312\python.exe" -m venv .venv-runner
+          & "C:\Program Files\Python313\python.exe" -m venv .venv-runner
           .\.venv-runner\Scripts\python.exe -m pip install --quiet boto3
 
       - uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: arn:aws:iam::885069197789:role/imdp-gha-ingest
           aws-region: eu-north-1
-          role-duration-seconds: 21600
+          role-duration-seconds: 43200 # 12 h, same as the job timeout and the role's max session
 
       - name: Run ingestion
-        env:
-          RAW_BUCKET: imdp-raw-885069197789
-          INGEST_ONLY: ${{ inputs.only }}
-          INGEST_SINCE: ${{ inputs.since }}
-          INGEST_DAYS: ${{ inputs.days }}
-        run: .\.venv-runner\Scripts\python.exe -m ingest.run
