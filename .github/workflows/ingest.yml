@@ -40,7 +40,13 @@ jobs:
         run: |
           & "C:\Program Files\Python313\python.exe" -m venv .venv-runner
           .\.venv-runner\Scripts\python.exe -m pip install --quiet boto3
-
+      - name: Show OIDC claims (temporary debug)
+        run: |
+          $url = "$env:ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com"
+          $token = (Invoke-RestMethod -Uri $url -Headers @{ Authorization = "Bearer $env:ACTIONS_ID_TOKEN_REQUEST_TOKEN" }).value
+          $payload = $token.Split('.')[1].Replace('-', '+').Replace('_', '/')
+          while ($payload.Length % 4) { $payload += '=' }
+          [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($payload)) | ConvertFrom-Json | Format-List sub, aud, ref, repository, job_workflow_ref
       - uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: arn:aws:iam::885069197789:role/imdp-gha-ingest
