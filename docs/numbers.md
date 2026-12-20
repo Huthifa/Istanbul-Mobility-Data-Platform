@@ -22,8 +22,10 @@ Results match pandas exactly: road 24,539,425 · rail 20,255,932 · sea 1,355,12
 
 | Month | Downloaded (bytes_in) | Stored gzipped (bytes_out) | Compression | Seconds |
 |---|---|---|---|---|
-| 2024-09 | ... | ... | ...× | ... |
+| 2024-09 | 390,789,532 | 55,732,493 | 7.0× | 41.4 |
+| 2024-10 | 274,570,733 | 39,521,876 | 6.9× | 25.7 |
 
+Speed from home internet: ~10 MB/s. Full archive (~68 GB) → ~2 h download, ~9.7 GB in S3 (~$0.22/month).
 ## Day 3: same query on Parquet
 
 | Metric | CSV | Parquet |
