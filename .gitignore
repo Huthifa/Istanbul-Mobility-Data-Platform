@@ -10,3 +10,4 @@ dbt/dbt_packages/
 /infra/build/
 __pycache__/
 .pytest_cache/
+.venv-runner/
