@@ -36,12 +36,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: Install dependencies
-        run: python -m pip install boto3
+      - name: Create Python environment
+        run: |
+          & "C:\Program Files\Python312\python.exe" -m venv .venv-runner
+          .\.venv-runner\Scripts\python.exe -m pip install --quiet boto3
 
       - uses: aws-actions/configure-aws-credentials@v4
         with:
@@ -55,4 +53,4 @@ jobs:
           INGEST_ONLY: ${{ inputs.only }}
           INGEST_SINCE: ${{ inputs.since }}
           INGEST_DAYS: ${{ inputs.days }}
-        run: python -m ingest.run
+        run: .\.venv-runner\Scripts\python.exe -m ingest.run
