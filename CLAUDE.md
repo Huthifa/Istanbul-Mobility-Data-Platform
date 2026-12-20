@@ -112,3 +112,5 @@ cd dbt; dbt build; cd ..
 - boto3 with `aws login` needs `pip install "botocore[crt]"`.
 - The runner needs `Set-ExecutionPolicy RemoteSigned -Scope LocalMachine` (it runs as NETWORK SERVICE, not my user).
 - Run tests from the repo root: `python -m pytest ingest`.
+- - The runner can't install software (NETWORK SERVICE, no admin). Python is installed machine-wide in
+  `C:\Program Files\Python312`; the workflow makes a venv `.venv-runner` per run. Don't use `actions/setup-python`.
