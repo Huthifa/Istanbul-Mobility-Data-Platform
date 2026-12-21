@@ -1,8 +1,10 @@
 import gzip
+import http.client
 import json
 import os
 import tempfile
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
@@ -14,12 +16,19 @@ RAW_BUCKET = os.environ.get("RAW_BUCKET", "")
 CKAN_PACKAGE_SHOW = "https://data.ibb.gov.tr/api/3/action/package_show"
 TRAFFIC_API = "https://api.ibb.gov.tr/tkmservices/api/TrafficData/v1/TrafficIndexHistory/{days}/{period}"
 TIME_BUDGET_MS = 5 * 60 * 1000  # stop starting new files with < 5 min left
+RETRY_DELAYS = (10, 30, 90)  # seconds to wait before attempt 2, 3 and 4
 
+# Fast, live sources first; the big archive last, so it can never delay the daily feed.
 DATASETS = [
-    {"name": "hourly_transport", "type": "ckan", "ckan_id": "hourly-public-transport-data-set"},
     {"name": "traffic_index_hourly", "type": "api", "period": "H", "days": 7},
     {"name": "traffic_index_daily", "type": "api", "period": "D", "days": 7},
+    {"name": "hourly_transport", "type": "ckan", "ckan_id": "hourly-public-transport-data-set"},
 ]
+
+HEADERS = {
+    "Accept": "application/json",
+    "User-Agent": "imdp-ingest/1.0 (+https://github.com/Huthifa/Istanbul-Mobility-Data-Platform)",
+}
 
 _s3 = None
 
@@ -33,7 +42,7 @@ def s3():
 
 
 def log(**fields):
-    print(json.dumps(fields, ensure_ascii=False))
+    print(json.dumps(fields, ensure_ascii=False), flush=True)
 
 
 # ---------------------------------------------------------------- CORE LOGIC
@@ -89,13 +98,26 @@ def needs_download(existing_metadata, resource_id, last_modified):
     return not (same_file and same_version)  # re-download if the portal replaced or re-uploaded it
 
 
+def is_retryable(exc):
+    """Network hiccups and server errors are worth retrying; client errors (404, 403...) are not."""
+    if isinstance(exc, urllib.error.HTTPError):  # must come first: HTTPError is a kind of URLError
+        return exc.code == 429 or exc.code >= 500
+    return isinstance(exc, (urllib.error.URLError, TimeoutError, ConnectionError, http.client.IncompleteRead))
+
+
+def with_retries(fn, what, delays=RETRY_DELAYS, sleep=time.sleep):
+    """Call fn(); on a retryable error wait and try again, up to len(delays) extra times."""
+    for attempt, delay in enumerate((*delays, None), start=1):
+        try:
+            return fn()
+        except Exception as e:
+            if delay is None or not is_retryable(e):
+                raise
+            log(action="retry", what=what, attempt=attempt, wait_seconds=delay, error=repr(e))
+            sleep(delay)
+
+
 # ---------------------------------------------------------------- PLUMBING
-
-HEADERS = {
-    "Accept": "application/json",
-    "User-Agent": "imdp-ingest/1.0 (+https://github.com/Huthifa/Istanbul-Mobility-Data-Platform)",
-}
-
 
 def open_url(url, timeout):
     return urllib.request.urlopen(urllib.request.Request(url, headers=HEADERS), timeout=timeout)
@@ -104,12 +126,17 @@ def open_url(url, timeout):
 def get_json(url, params=None, timeout=60):
     if params:
         url = f"{url}?{urllib.parse.urlencode(params)}"
-    with open_url(url, timeout) as resp:
-        body = resp.read()
+
+    def fetch():
+        with open_url(url, timeout) as resp:
+            return resp.read()
+
+    body = with_retries(fetch, url)
     try:
         return json.loads(body)
     except json.JSONDecodeError:
         raise ValueError(f"Not JSON from {url}: {body[:200]!r}") from None
+
 
 def head_metadata(bucket, key):
     try:
@@ -147,9 +174,12 @@ def ingest_ckan(ds, event, time_left_ms):
             log(dataset=ds["name"], action="stop_time_budget")
             return
         started = time.time()
-        stats = stream_to_s3_gzip(
-            r["url"], RAW_BUCKET, key,
-            {"resource-id": r["id"], "last-modified": r["last_modified"]},
+        stats = with_retries(
+            lambda: stream_to_s3_gzip(
+                r["url"], RAW_BUCKET, key,
+                {"resource-id": r["id"], "last-modified": r["last_modified"]},
+            ),
+            f"{ds['name']} {year}-{month}",
         )
         log(dataset=ds["name"], month=f"{year}-{month}", action="download",
             seconds=round(time.time() - started, 1), **stats)

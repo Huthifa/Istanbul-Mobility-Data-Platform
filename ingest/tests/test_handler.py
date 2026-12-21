@@ -1,6 +1,15 @@
+import urllib.error
+
 import pytest
 
-from ingest.handler import month_from_name, needs_download, traffic_key, transport_key
+from ingest.handler import (
+    is_retryable,
+    month_from_name,
+    needs_download,
+    traffic_key,
+    transport_key,
+    with_retries,
+)
 
 ALL_MONTHS = [
     ("Ocak 2020 Toplu Ulaşım Verisi", ("2020", "01")),
@@ -58,3 +67,56 @@ def test_download_when_reuploaded():
 
 def test_download_when_new_resource():
     assert needs_download(META, "xyz", "2024-10-25T12:00:00") is True
+
+
+NO_WAIT = {"delays": (0, 0, 0), "sleep": lambda seconds: None}
+
+
+def test_retries_then_succeeds():
+    calls = []
+
+    def flaky():
+        calls.append(1)
+        if len(calls) < 3:
+            raise TimeoutError("server did not answer")
+        return "ok"
+
+    assert with_retries(flaky, "test", **NO_WAIT) == "ok"
+    assert len(calls) == 3
+
+
+def test_gives_up_after_all_attempts():
+    calls = []
+
+    def always_fails():
+        calls.append(1)
+        raise TimeoutError("server did not answer")
+
+    with pytest.raises(TimeoutError):
+        with_retries(always_fails, "test", **NO_WAIT)
+    assert len(calls) == 4  # 1 try + 3 retries
+
+
+def test_no_retry_on_404():
+    calls = []
+
+    def not_found():
+        calls.append(1)
+        raise urllib.error.HTTPError("https://example.com", 404, "Not Found", None, None)
+
+    with pytest.raises(urllib.error.HTTPError):
+        with_retries(not_found, "test", **NO_WAIT)
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize("exc, expected", [
+    (TimeoutError(), True),
+    (ConnectionResetError(), True),
+    (urllib.error.URLError("timed out"), True),
+    (urllib.error.HTTPError("u", 503, "Unavailable", None, None), True),
+    (urllib.error.HTTPError("u", 429, "Too Many Requests", None, None), True),
+    (urllib.error.HTTPError("u", 404, "Not Found", None, None), False),
+    (ValueError("bad name"), False),
+])
+def test_is_retryable(exc, expected):
+    assert is_retryable(exc) is expected
