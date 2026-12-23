@@ -40,3 +40,17 @@ Query: passages per transport mode, Sep 2024 (one partition, 3,958,389 rows). Re
 | Cost per query | $0.0018 | $0.00025 | |
 
 Gzip: 86% fewer bytes scanned, but 3.6× slower, because a .gz file can't be split, so one Athena worker reads it start to finish.
+
+## Day 3: backfill
+
+| Metric | Value |
+|---|---|
+| Months ingested | 60 files, 58 with data (Nov–Dec 2024 empty) |
+| Rows (raw, all months) | **701,699,222** |
+| Raw size | 68 GB CSV → 8.9 GB gzipped in S3 (~$0.20/month) |
+| Backfill time | ~1 h from home internet (20:39–21:42, 21 Dec) |
+| Full-scan query (rows per month) | 8.36 GB scanned, 9.0 s, $0.04 |
+
+Reliable range: Jan 2020 – Jul 2024 (55 months, no gaps). Aug–Oct 2024 partial (2.8–4.0 M rows vs ~17 M).
+Oct 2021 is complete (12.1 M rows); the portal's size metadata (41 MB) was wrong.
+Visible lockdowns: Apr–May 2020 and Apr–May 2021.
