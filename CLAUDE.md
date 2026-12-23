@@ -67,7 +67,8 @@ Full details: `notebooks/day0_explore.ipynb`, `docs/report-questions.md`, `docs/
   Old files can be re-uploaded → a file is new if its resource id is new or `last_modified` changed.
 - Grain: date × hour × line × station × card type × transfer type. `transport_type_id`: 1 = road, 2 = rail, 3 = sea.
   `road_type` = mode as Turkish text (decode from the id instead). `transfer_type` = Normal / Transfer.
-- Reliable range: Jan 2020 – Jul 2024, minus Oct 2021 (truncated). Aug–Oct 2024 partial, Nov–Dec 2024 empty.
+- Reliable range: Jan 2020 – Jul 2024 (55 months, 701.7 M raw rows in total). Oct 2021 is complete
+  (portal size metadata was wrong). Aug–Oct 2024 partial, Nov–Dec 2024 empty. Lockdown dips Apr–May 2020 and Apr–May 2021 are real.
 - **Traffic index API** (live): `https://api.ibb.gov.tr/tkmservices/api/TrafficData/v1/TrafficIndexHistory/{days}/{period}`.
   Rolling window (`N/H` = 24N+1 rows). Daily data since Dec 2015, hourly since ≥ Nov 2025. Times are Istanbul local, no TZ.
   ~27 missing days / hours. Header says XML, body is JSON. Needs `Accept: application/json` and a real User-Agent.
