@@ -35,8 +35,21 @@ Query: passages per transport mode, Sep 2024 (one partition, 3,958,389 rows). Re
 
 | Metric | Plain CSV (Day 1) | Gzipped CSV (raw) | Parquet (clean) |
 |---|---|---|---|
-| Data scanned | 372.70 MB | 53.15 MB | |
-| Run time | 1.886 s | 6.87 s | |
-| Cost per query | $0.0018 | $0.00025 | |
+| Data scanned | 372.70 MB | 53.15 MB | 5.04 MB |
+| Run time | 1.886 s | 6.87 s | 0.801 s |
+| Cost per query | $0.0018 | $0.00025 | $0.00005 (10 MB minimum) |
 
 Gzip: 86% fewer bytes scanned, but 3.6× slower, because a .gz file can't be split, so one Athena worker reads it start to finish.
+Parquet: 98.6% fewer bytes than plain CSV (74× less) and 2.4× faster: Athena reads only the 2 columns the query needs, and Parquet files can be read in parallel.
+
+## Day 3: Parquet (clean)
+
+| Metric | Value |
+|---|---|
+| Conversion | Lambda `imdp-convert` runs Athena `INSERT INTO` per month; triggered by S3 when a raw file lands |
+| Rows raw vs clean | identical in all 58 months (FULL OUTER JOIN check: 0 differences) |
+| Passengers per month, whole dataset (2 columns, 701.7 M rows) | 1.43 GB scanned, 1.8 s, $0.007 (raw gzipped: 8.36 GB, 9.0 s) |
+| Passengers Jan 2020 – Jul 2024 | 8.84 billion |
+
+Passengers per year: 2020 1.25 bn · 2021 1.53 bn · 2022 2.27 bn · 2023 2.37 bn.
+April 2020: 21.2 M passengers (−89% vs January 2020).

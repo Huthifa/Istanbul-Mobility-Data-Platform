@@ -48,8 +48,11 @@ I am learning. The goal is that I understand everything in this repo, not that i
 - **Raw layout:** `hourly_transport/year=YYYY/month=MM/data.csv.gz` (one file per month, gzipped; a re-uploaded
   month overwrites the old copy); `traffic_index_{hourly,daily}/fetch_date=YYYY-MM-DD/last_<N>d.json`
   (one JSON object per line). Raw content is never changed, only compressed.
-- **Lambda `imdp-ingest`:** deployed but can't reach İBB. To be repurposed on Day 3 (S3 event → Athena conversion).
-- **Lake:** S3 `raw` → `clean` (Parquet, typed, converted by Athena) → dbt marts in Athena.
+- **Lambda `imdp-convert`** (`convert/handler.py`): S3 event on `raw/hourly_transport/*.csv.gz` → deletes that month in
+  clean → Athena `INSERT INTO clean_hourly_transport ... WHERE year/month` → waits for the result. Idempotent.
+  Manual (re)conversion: invoke with `{"year": "2024", "month": "09"}`.
+- **Clean table** `clean_hourly_transport`: typed Parquet (Snappy), partitions year/month registered by `INSERT INTO`
+  (no projection). `road_type` dropped (same as `transport_type_id`). Traffic data stays raw JSON; dbt reads it directly.- **Lake:** S3 `raw` → `clean` (Parquet, typed, converted by Athena) → dbt marts in Athena.
   Glue partition projection on clean tables.
 - **Transform:** dbt-athena in `dbt/`. Schemas: `dev_huthifa` (me), `prod` (pipeline), `pr_<n>` (CI).
 - **Report:** `report/` builds a static HTML page published to GitHub Pages.
@@ -118,4 +121,4 @@ cd dbt; dbt build; cd ..
 - The runner can't install software (NETWORK SERVICE, no admin). Python 3.13 is installed machine-wide in
   `C:\Program Files\Python313`; the workflow makes a venv `.venv-runner` per run. Don't use `actions/setup-python`.
   (3.12 is installed per-user for development; Windows allows one install per version, so the runner uses 3.13.)
-- Run tests from the repo root: `python -m pytest ingest`.
+- Run tests from the repo root: `python -m pytest ingest convert`.
