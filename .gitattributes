@@ -1,2 +1,1 @@
-cd ~\Desktop\Istanbul-Mobility-Data-Platform
-[IO.File]::WriteAllText("$PWD\.gitattributes", "* text=auto eol=lf`n", (New-Object Text.UTF8Encoding $false))
+* text=auto eol=lf
