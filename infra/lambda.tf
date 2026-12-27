@@ -2,9 +2,10 @@
 # (Replaces the old imdp-ingest Lambda, which couldn't reach İBB from AWS.)
 
 data "archive_file" "convert" {
-  type        = "zip"
-  source_file = "${path.module}/../convert/handler.py"
-  output_path = "${path.module}/build/convert.zip"
+  type             = "zip"
+  source_file      = "${path.module}/../convert/handler.py"
+  output_path      = "${path.module}/build/convert.zip"
+  output_file_mode = "0644"
 }
 
 resource "aws_cloudwatch_log_group" "convert" {
