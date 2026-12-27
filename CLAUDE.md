@@ -1,125 +1,64 @@
-# Istanbul Mobility Data Platform
+# Job Market Radar
 
-A serverless data pipeline on AWS that collects Istanbul's public transport and traffic data
-from the İBB Open Data Portal and traffic API, models it in SQL with dbt, tests its quality, and
-publishes a static report. Built solo in 7 days by Huthifa, **to learn** SQL and data engineering.
+A platform that fetches tech job postings daily, extracts skills with an LLM, and matches a CV to jobs.
+Built in 7 days by two people who are here to **learn**:
 
-## How to work with me (most important)
+- **Cloud engineer (Huthifa):** `infra/`, `.github/workflows/`, Docker, AWS, monitoring.
+- **AI engineer (koopticon):** `ai/`, `dashboard/`, extraction, embeddings, matching, evaluation.
+- **Shared:** `api/`, `docs/contract.md`.
 
-I am learning. The goal is that I understand everything in this repo, not that it gets written fast.
+The interface between the two halves is `docs/contract.md`. Read it before touching the database or the API.
 
-1. **Explain before writing.** Explain the concept and the approach in a few sentences, then wait.
-2. **Don't write whole files unless asked.** Point at what to change, or write small pieces.
-3. **I write the core logic.** Always by hand: IAM policies, dbt SQL models, data tests,
-   and the "which files are new" logic in ingestion. You may do boilerplate (config, test
-   scaffolding, repetitive Terraform blocks, workflow YAML) when asked, and review everything.
-4. **Review, don't rubber-stamp.** Point out real problems, including security and cost.
-5. **Never run anything I can't explain.** Especially `terraform apply`/`destroy` and anything
-   touching IAM. Show the command and explain it; I run it.
+## How to work with us (most important)
+
+We are learning. The goal is that we understand everything in this repo, not that it gets written fast.
+
+1. **Explain before writing.** Before you write code, explain the concept and the approach in a few sentences, then wait.
+2. **Don't write whole files unless asked.** Prefer pointing at what to change, or writing small pieces.
+3. **We write the core logic ourselves.** Cloud: security groups, IAM policies, Terraform structure. AI: prompts, evaluation logic, matching logic. You may review these, explain them and point out mistakes, but don't write them for us.
+4. **Boilerplate is fine.** Config files, Dockerfiles we've already written once, test scaffolding, repetitive Terraform blocks: go ahead when asked.
+5. **Review, don't rubber-stamp.** When we ask for a review, point out real problems, including security and cost.
+6. **Never run anything we can't explain.** Especially `terraform apply`, `terraform destroy`, and anything touching IAM. Show the command and explain it; we run it.
 
 ## AWS rules
 
-- Account `885069197789`, AWS's new experience (Builder ID sign-in, no IAM users).
-  Region **eu-north-1** (Stockholm) for everything. Local CLI access via `aws login`.
-- Shared with Job Market Radar. Every resource name starts with `imdp-`, and every resource is
-  tagged `project = "istanbul-mobility-data"` and `owner = "huthifa"` (via `default_tags`).
-  Never modify anything named `jmr-`.
-- Free plan with credits. Target cost: under $1/month. Nothing that bills by the hour
-  (NAT gateways, load balancers, RDS, always-on containers, public IPv4) without asking first.
-- Account limit: Lambda memory max **512 MB** (free plan). Code must stream, never load whole files into memory.
-- Athena queries go through the `imdp` workgroup: 10 GB per-query limit (a month of raw CSV is up to 1.8 GB).
-- GitHub Actions uses OIDC role `imdp-gha-ingest`: trusted only for
-  `repo:Huthifa@29282784/Istanbul-Mobility-Data-Platform@1485004484:ref:refs/heads/main`,
-  can only list/read/write the raw bucket. Max session 12 h (long backfills).
-  GitHub's OIDC `sub` includes immutable owner/repo IDs; the plain `repo:owner/name:...` format doesn't match.
-  New roles (Day 4 plan/deploy) must use the same format.
-- Never use root credentials or long-term access keys.
-
-## Architecture
-
-- **Sources:** İBB Open Data Portal (CKAN) dataset `hourly-public-transport-data-set` (frozen archive),
-  file list via `/api/3/action/package_show?id=<slug>`; and the live traffic index API (see Data notes).
-- **Ingestion:** a self-hosted GitHub Actions runner on my laptop (`istanbul-laptop`, label `imdp-turkey`),
-  because data.ibb.gov.tr and api.ibb.gov.tr block non-Turkish / cloud IPs (tested from Lambda in
-  eu-north-1 and from GitHub-hosted runners: connection timeouts). Workflow `.github/workflows/ingest.yml`,
-  daily 03:00 UTC (06:00 Istanbul) + manual runs; jobs wait up to 24 h if the laptop is off.
-  Code: `ingest/handler.py`, entry point `ingest/run.py` (options via `INGEST_ONLY`, `INGEST_SINCE`, `INGEST_DAYS`).
-  Downloads only new or changed files (resource id + `last_modified` stored as S3 metadata). Safe to rerun.
-- **Raw layout:** `hourly_transport/year=YYYY/month=MM/data.csv.gz` (one file per month, gzipped; a re-uploaded
-  month overwrites the old copy); `traffic_index_{hourly,daily}/fetch_date=YYYY-MM-DD/last_<N>d.json`
-  (one JSON object per line). Raw content is never changed, only compressed.
-- **Lambda `imdp-convert`** (`convert/handler.py`): S3 event on `raw/hourly_transport/*.csv.gz` → deletes that month in
-  clean → Athena `INSERT INTO clean_hourly_transport ... WHERE year/month` → waits for the result. Idempotent.
-  Manual (re)conversion: invoke with `{"year": "2024", "month": "09"}`.
-- **Clean table** `clean_hourly_transport`: typed Parquet (Snappy), partitions year/month registered by `INSERT INTO`
-  (no projection). `road_type` dropped (same as `transport_type_id`). Traffic data stays raw JSON; dbt reads it directly.- **Lake:** S3 `raw` → `clean` (Parquet, typed, converted by Athena) → dbt marts in Athena.
-  Glue partition projection on clean tables.
-- **Transform:** dbt-athena in `dbt/`. Schemas: `dev_huthifa` (me), `prod` (pipeline), `pr_<n>` (CI).
-- **Report:** `report/` builds a static HTML page published to GitHub Pages.
-- **Alerts:** for now, GitHub emails me when a workflow fails. From Day 4: CloudWatch alarms → SNS email.
-
-## Data notes
-
-Full details: `notebooks/day0_explore.ipynb`, `docs/report-questions.md`, `docs/numbers.md`.
-
-- **Transport** (`hourly-public-transport-data-set`): 60 monthly CSVs, Jan 2020 – Dec 2024, frozen since Jan 2025.
-  ~68 GB total, up to 1.8 GB / ~18M rows per month. Month is only in the Turkish file name ("Ocak 2020 ...").
-  Old files can be re-uploaded → a file is new if its resource id is new or `last_modified` changed.
-- Grain: date × hour × line × station × card type × transfer type. `transport_type_id`: 1 = road, 2 = rail, 3 = sea.
-  `road_type` = mode as Turkish text (decode from the id instead). `transfer_type` = Normal / Transfer.
-- Reliable range: Jan 2020 – Jul 2024 (55 months, 701.7 M raw rows in total). Oct 2021 is complete
-  (portal size metadata was wrong). Aug–Oct 2024 partial, Nov–Dec 2024 empty. Lockdown dips Apr–May 2020 and Apr–May 2021 are real.
-- **Traffic index API** (live): `https://api.ibb.gov.tr/tkmservices/api/TrafficData/v1/TrafficIndexHistory/{days}/{period}`.
-  Rolling window (`N/H` = 24N+1 rows). Daily data since Dec 2015, hourly since ≥ Nov 2025. Times are Istanbul local, no TZ.
-  ~27 missing days / hours. Header says XML, body is JSON. Needs `Accept: application/json` and a real User-Agent.
+- Account uses AWS's new experience (Builder ID sign-in, no IAM users). Home Region is **eu-north-1** (Stockholm); everything goes there.
+- Free plan with credits. Never create anything that bills by the hour without saying so first (NAT gateways, load balancers, RDS, public IPv4 addresses).
+- Never use or ask for root credentials or long-term access keys. Local CLI access is via `aws login`.
+- Every resource is created through Terraform in `infra/` (from Day 3 on), tagged `project = "job-market-radar"` and `owner = "<name>"`.
 
 ## Repo layout
 
 ```
-infra/            Terraform (infra/bootstrap/ = state bucket, local state, don't touch)
-ingest/           Ingestion code (runs on the self-hosted runner) + unit tests in ingest/tests/
-dbt/              dbt project
-report/           report builder
-docs/             report questions, real numbers
-notebooks/        Day 0 exploration
-.github/workflows CI/CD and the ingest workflow
+api/          FastAPI service (shared). Tests in api/tests/
+ai/           Fetcher, cleaning, LLM extraction, evaluation (ai/eval/). Tests: ai/test_*.py
+dashboard/    Streamlit app (Day 6)
+infra/        Terraform (Day 3 on)
+docs/         contract.md — the shared interface
+.github/      CI workflow
 ```
 
-## Infrastructure
+## Commands
 
-- State: S3 bucket `imdp-tfstate-885069197789`, key `main/terraform.tfstate`, `use_lockfile = true`.
-- Until Day 4 I apply from my laptop. From Day 4, merging to `main` applies through GitHub Actions
-  (OIDC roles `imdp-gha-plan` for PRs, `imdp-gha-deploy` for `main`), and I only plan locally.
+```bash
+# Local stack (Postgres + API; add --profile ai for the fetcher)
+docker compose up --build
+docker compose --profile ai up --build
 
-## Before every push
-
-```powershell
-aws login
-terraform -chdir=infra fmt -check; terraform -chdir=infra validate; terraform -chdir=infra plan
+# Lint (CI runs this on the whole repo)
 ruff check .
-python -m pytest ingest
-cd dbt; dbt build; cd ..
+ruff check --fix .
+
+# Tests
+cd api && python -m pytest
+cd ai && python -m pytest
 ```
 
 ## Conventions
 
-- Never commit to `main`. Branch (`infra/<topic>`, `ingest/<topic>`, `dbt/<topic>`, `chore/<topic>`),
-  PR, CI green, merge. Commit at the end of every working session.
-- Add files by name, never `git add .`.
-- Files are UTF-8 without BOM, LF line endings. Don't create files with PowerShell's `>` (writes UTF-16).
-- `.gitignore` patterns without a leading `/` match at any depth; anchor root-only folders (`/data/`).
-- If I ran `aws configure export-credentials ... | Invoke-Expression`, remove those env variables
-  afterwards, or Terraform keeps using them after they expire.
-- Never commit Terraform state, `.env`, keys or downloaded data.
-- **Never add a `pull_request` trigger to a workflow that uses the self-hosted runner.** Runner workflows only
-  use `schedule` and `workflow_dispatch`. Fork PRs need approval (repo setting).
-- Workflow inputs go into scripts through `env:`, never pasted into `run:` lines (shell injection).
-- Don't create AWS clients at import time; create them on first use. Unit tests and CI must import code without AWS credentials.
-- boto3 with `aws login` needs `pip install "botocore[crt]"`.
-- The runner can't install software (NETWORK SERVICE, no admin). Python 3.13 is installed machine-wide in
-  `C:\Program Files\Python313`; the workflow makes a venv `.venv-runner` per run. Don't use `actions/setup-python`.
-  (3.12 is installed per-user for development; Windows allows one install per version, so the runner uses 3.13.)- Run tests from the repo root: `python -m pytest ingest`.
-- The runner can't install software (NETWORK SERVICE, no admin). Python 3.13 is installed machine-wide in
-  `C:\Program Files\Python313`; the workflow makes a venv `.venv-runner` per run. Don't use `actions/setup-python`.
-  (3.12 is installed per-user for development; Windows allows one install per version, so the runner uses 3.13.)
-- Run tests from the repo root: `python -m pytest ingest convert`.
+- **Never commit to `main` directly.** Branch, push, open a PR. CI (`test`, `test-ai`, `build`) must pass and the other person approves.
+- **Branch names:** `cloud/<topic>`, `ai/<topic>`, `chore/<topic>`.
+- **Run `ruff check --fix .` before pushing.** CI lints everything, including `ai/`.
+- **Files are UTF-8 without BOM, LF line endings.** On Windows, don't create files with PowerShell's `>`; it writes UTF-16.
+- **Secrets live in `.env` (gitignored) locally and in AWS Secrets Manager in the cloud.** Never commit `.env`, keys, `.pem` files or Terraform state.
+- **If you change a table or an endpoint, update `docs/contract.md` in the same PR.**
