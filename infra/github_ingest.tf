@@ -51,6 +51,13 @@ data "aws_iam_policy_document" "gha_ingest" {
     ]
     resources = ["${aws_s3_bucket.lake["raw"].arn}/*"]
   }
+
+  # Lets the workflow email me through SNS when ingestion fails
+  statement {
+    sid       = "PublishAlerts"
+    actions   = ["sns:Publish"]
+    resources = [aws_sns_topic.alerts.arn]
+  }
 }
 
 resource "aws_iam_role_policy" "gha_ingest" {

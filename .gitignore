@@ -11,3 +11,4 @@ dbt/dbt_packages/
 __pycache__/
 .pytest_cache/
 .venv-runner/
+*.tfvars

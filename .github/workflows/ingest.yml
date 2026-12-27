@@ -54,3 +54,10 @@ jobs:
           INGEST_SINCE: ${{ inputs.since }}
           INGEST_DAYS: ${{ inputs.days }}
         run: .\.venv-runner\Scripts\python.exe -m ingest.run
+
+      - name: Alert on failure
+        if: failure()
+        env:
+          TOPIC_ARN: arn:aws:sns:eu-north-1:885069197789:imdp-alerts
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: .\.venv-runner\Scripts\python.exe -m ingest.alert
