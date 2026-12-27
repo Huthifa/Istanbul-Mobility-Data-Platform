@@ -89,15 +89,26 @@ notebooks/        Day 0 exploration
 ## Infrastructure
 
 - State: S3 bucket `imdp-tfstate-885069197789`, key `main/terraform.tfstate`, `use_lockfile = true`.
-- Until Day 4 I apply from my laptop. From Day 4, merging to `main` applies through GitHub Actions
-  (OIDC roles `imdp-gha-plan` for PRs, `imdp-gha-deploy` for `main`), and I only plan locally.
+- **CI/CD (GitHub-hosted runners):** `ci.yml` on every PR: ruff, unit tests, terraform fmt/validate/plan
+  (role `imdp-gha-plan`, ReadOnlyAccess, plan with `-lock=false`), plan posted as a PR comment.
+  `deploy.yml` on every merge to `main`: terraform apply (role `imdp-gha-deploy`, AdministratorAccess).
+  Checks `test` and `terraform` are required to merge.
+- The deploy role only trusts `...:environment:production`; the `production` environment only allows `main`.
+  So the ingest workflow (main, no environment) can't use it. Plan role trusts `...:pull_request`.
+- **I don't run `terraform apply` from my laptop any more** (only `plan`). Exception: changes CI can't make
+  for itself, like creating or changing the CI roles in `infra/github_ci.tf`.
+- Terraform needs `alert_email`: locally from `infra/terraform.tfvars` (gitignored), in CI from the
+  repository secret `ALERT_EMAIL`. The variable is `sensitive`, so it never shows in plans.
+- `.terraform.lock.hcl` has hashes for windows_amd64 and linux_amd64. After adding or upgrading a provider:
+  `terraform providers lock -platform=windows_amd64 -platform=linux_amd64`.
+- The Lambda zip uses `output_file_mode = "0644"`, so Windows and Linux build the same hash.
 
 ## Before every push
 
 ```powershell
 aws login
 terraform -chdir=infra fmt -check; terraform -chdir=infra validate; terraform -chdir=infra plan
-ruff check .
+ruff check .            # same version as CI: pip install "ruff==0.16.9"
 python -m pytest ingest convert
 cd dbt; dbt build; cd ..
 ```
