@@ -1,3 +1,4 @@
+import functools
 import gzip
 import http.client
 import json
@@ -174,13 +175,12 @@ def ingest_ckan(ds, event, time_left_ms):
             log(dataset=ds["name"], action="stop_time_budget")
             return
         started = time.time()
-        stats = with_retries(
-            lambda: stream_to_s3_gzip(
-                r["url"], RAW_BUCKET, key,
-                {"resource-id": r["id"], "last-modified": r["last_modified"]},
-            ),
-            f"{ds['name']} {year}-{month}",
+        download = functools.partial(
+            stream_to_s3_gzip,
+            r["url"], RAW_BUCKET, key,
+            {"resource-id": r["id"], "last-modified": r["last_modified"]},
         )
+        stats = with_retries(download, f"{ds['name']} {year}-{month}")
         log(dataset=ds["name"], month=f"{year}-{month}", action="download",
             seconds=round(time.time() - started, 1), **stats)
 
@@ -207,7 +207,7 @@ def lambda_handler(event, context):
                 ingest_ckan(ds, event, time_left_ms)
             else:
                 ingest_api(ds, event)
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 - on purpose: one failing dataset must not stop the others
             log(dataset=ds["name"], action="error", error=repr(e))
             errors.append(ds["name"])
     if errors:

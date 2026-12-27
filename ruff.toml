@@ -1,0 +1,2 @@
+# Lint settings for CI and local runs (ruff check .)
+extend-exclude = ["notebooks"]  # exploration notebooks aren't production code
