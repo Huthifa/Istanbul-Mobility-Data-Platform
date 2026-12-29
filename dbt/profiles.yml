@@ -1,0 +1,25 @@
+# How dbt connects to Athena. No secrets here: AWS credentials come from `aws login` (laptop)
+# or OIDC (GitHub Actions). Use: dbt run (dev) or dbt run --target prod.
+imdp:
+  target: dev
+  outputs:
+    dev:
+      type: athena
+      region_name: eu-north-1
+      database: awsdatacatalog
+      schema: dev_huthifa                                     # my sandbox; safe to break
+      work_group: imdp                                        # 10 GB per-query limit
+      s3_staging_dir: s3://imdp-athena-results-885069197789/dbt/
+      s3_data_dir: s3://imdp-clean-885069197789/dbt/          # where mart tables are stored
+      s3_data_naming: schema_table
+      threads: 4
+    prod:
+      type: athena
+      region_name: eu-north-1
+      database: awsdatacatalog
+      schema: prod                                            # what the report reads
+      work_group: imdp
+      s3_staging_dir: s3://imdp-athena-results-885069197789/dbt/
+      s3_data_dir: s3://imdp-clean-885069197789/dbt/
+      s3_data_naming: schema_table
+      threads: 4
