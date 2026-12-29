@@ -31,11 +31,11 @@ Decided on Day 0 (5 Dec 2026). Each question becomes one dbt mart (Day 7) and on
 
 ## Q4 (live). How does this week's traffic compare with the same week in past years?
 
-- **Source:** traffic index API (hourly and daily)
-- **Columns:** `TrafficIndexDate`, `TrafficIndex`
-- **Mart:** the last 7 days hour by hour, next to the average of the same calendar week in previous years
-- **Chart:** this week's hourly line against the multi-year average for the same week
-- **Note:** this is the part of the report that changes every day.
+- **Source:** traffic index API, **daily** (hourly history only goes back to Nov 2025)
+- **Mart:** `mart_traffic_this_week`: the last 7 complete days, each next to the average of the same ISO week
+  and weekday in earlier years (since 2016). Week 53 is compared with week 52.
+- **Chart:** this week's 7 values against the multi-year average
+- **Note:** rebuilt every day, so the report changes daily.
 
 ## Columns
 

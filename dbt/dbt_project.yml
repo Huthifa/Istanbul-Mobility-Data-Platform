@@ -1,0 +1,22 @@
+name: imdp
+version: "1.0.0"
+profile: imdp
+
+model-paths: ["models"]
+test-paths: ["tests"]
+macro-paths: ["macros"]
+
+clean-targets: ["target", "dbt_packages"]
+
+vars:
+  # Last month of complete transport data (Aug–Oct 2024 are partial, Nov–Dec 2024 empty)
+  transport_reliable_until: "2024-07"
+
+models:
+  imdp:
+    staging:
+      +materialized: view    # no data stored: just named, cleaned SQL on top of the sources
+    marts:
+      +materialized: table   # stored as Parquet, so the report reads small tables, not 700 M rows
+      +table_type: hive
+      +format: parquet
