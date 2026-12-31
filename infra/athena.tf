@@ -7,7 +7,7 @@ resource "aws_athena_workgroup" "imdp" {
   force_destroy = true
 
   configuration {
-    enforce_workgroup_configuration    = true
+    enforce_workgroup_configuration    = false # dbt must be able to put tables in clean/dbt/ (s3_data_dir); the 10 GB limit still applies
     publish_cloudwatch_metrics_enabled = true
     bytes_scanned_cutoff_per_query     = 10 * 1024 * 1024 * 1024 # 10 GB = at most $0.05 per query
 
