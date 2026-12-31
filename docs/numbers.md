@@ -65,3 +65,9 @@ Visible lockdowns: Apr–May 2020 and Apr–May 2021.
 
 Passengers per year: 2020 1.25 bn · 2021 1.53 bn · 2022 2.27 bn · 2023 2.37 bn.
 April 2020: 21.2 M passengers (−89% vs January 2020).
+
+## Day 6: data tests
+
+Volume test (day < 20% of the same weekday's 4-week average) flags 10 days in Jan 2020 – Jul 2024,
+all of them COVID curfews: e.g. 2020-04-12, the first weekend curfew, at 2.5% of normal;
+2021-01-01, the New Year curfew, at 12.5%. No unexplained drops → no missing data in the reliable range.

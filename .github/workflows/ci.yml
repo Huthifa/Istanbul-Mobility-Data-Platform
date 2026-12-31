@@ -27,6 +27,36 @@ jobs:
       - name: Unit tests
         run: python -m pytest ingest convert -q
 
+  dbt:
+    runs-on: ubuntu-latest
+    needs: test
+    permissions:
+      contents: read
+      id-token: write
+    concurrency:
+      group: dbt-ci        # one PR build at a time: they share the `ci` schema
+      cancel-in-progress: false
+    defaults:
+      run:
+        working-directory: dbt
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dbt
+        run: python -m pip install --quiet -r requirements.txt
+
+      - uses: aws-actions/configure-aws-credentials@v5
+        with:
+          role-to-assume: arn:aws:iam::885069197789:role/imdp-gha-dbt-ci
+          aws-region: eu-north-1
+
+      - name: dbt build (models + tests) in the ci schema
+        run: dbt build --target ci
+
   terraform:
     runs-on: ubuntu-latest
     permissions:

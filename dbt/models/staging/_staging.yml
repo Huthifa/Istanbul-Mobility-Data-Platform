@@ -1,0 +1,57 @@
+version: 2
+
+sources:
+  - name: imdp
+    description: Tables in the Glue database `imdp`, defined in infra/ (Terraform).
+    database: awsdatacatalog
+    schema: imdp
+    tables:
+      - name: clean_hourly_transport
+        description: Hourly public transport, typed Parquet (from the imdp-convert Lambda). Jan 2020 – Oct 2024. Frozen archive.
+      - name: raw_traffic_index_daily
+        description: Daily traffic index API responses, one folder per fetch_date. The same day appears in many fetches.
+        # Live data: warn if the newest day is older than 2 days, fail after 4 (e.g. the laptop runner was off)
+        loaded_at_field: "date_parse(trafficindexdate, '%Y-%m-%dT%H:%i:%s')"
+        freshness:
+          warn_after: {count: 2, period: day}
+          error_after: {count: 4, period: day}
+      - name: raw_traffic_index_hourly
+        description: Hourly traffic index API responses, one folder per fetch_date. The same hour appears in many fetches.
+
+models:
+  - name: stg_transport
+    description: One row per date × hour × line × station × card type × transfer type, English names, modes decoded.
+    columns:
+      - name: travel_date
+        data_tests: [not_null]
+      - name: travel_hour
+        data_tests: [not_null]
+      - name: transport_mode
+        data_tests:
+          - not_null
+          - accepted_values:
+              values: ["road", "rail", "sea"]
+      - name: passengers
+        data_tests: [not_null]
+      - name: passages
+        data_tests: [not_null]
+
+  - name: stg_traffic_daily
+    description: One row per day; the newest fetch wins.
+    config:
+      tags: ["daily"]
+    columns:
+      - name: traffic_date
+        data_tests: [not_null, unique]
+      - name: traffic_index
+        data_tests: [not_null]
+
+  - name: stg_traffic_hourly
+    description: One row per hour (Istanbul local time); the newest fetch wins.
+    config:
+      tags: ["daily"]
+    columns:
+      - name: traffic_hour_local
+        data_tests: [not_null, unique]
+      - name: traffic_index
+        data_tests: [not_null]

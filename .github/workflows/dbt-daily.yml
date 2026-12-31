@@ -1,0 +1,56 @@
+name: dbt-daily
+
+# After each successful ingest run, rebuild the live models (tag: daily) in prod and test them.
+# The transport archive is frozen, so its models are only rebuilt on merges (deploy.yml): cheaper.
+on:
+  workflow_run:
+    workflows: [ingest]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: dbt-prod
+  cancel-in-progress: false
+
+jobs:
+  daily:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    environment: production
+    defaults:
+      run:
+        working-directory: dbt
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dbt
+        run: python -m pip install --quiet -r requirements.txt
+
+      - uses: aws-actions/configure-aws-credentials@v5
+        with:
+          role-to-assume: arn:aws:iam::885069197789:role/imdp-gha-dbt-prod
+          aws-region: eu-north-1
+
+      - name: Source freshness (is the traffic data recent?)
+        run: dbt source freshness --target prod --select source:imdp.raw_traffic_index_daily
+
+      - name: Rebuild and test the live models
+        run: dbt build --target prod --select tag:daily
+
+      - name: Alert on failure
+        if: failure()
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: >
+          aws sns publish
+          --topic-arn arn:aws:sns:eu-north-1:885069197789:imdp-alerts
+          --subject "imdp: daily dbt run failed"
+          --message "The daily dbt build or a data test failed. Run: $RUN_URL"
