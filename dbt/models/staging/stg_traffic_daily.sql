@@ -12,6 +12,7 @@ with parsed as (
             order by fetch_date desc
         )                                                               as fetch_rank
     from {{ source('imdp', 'raw_traffic_index_daily') }}
+    where trafficindexdate is not null   -- the API sometimes sends empty entries (e.g. fetch of 2026-12-22)
 
 )
 

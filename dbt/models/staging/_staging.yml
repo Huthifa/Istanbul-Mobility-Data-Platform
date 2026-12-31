@@ -30,7 +30,8 @@ models:
         data_tests:
           - not_null
           - accepted_values:
-              values: ["road", "rail", "sea"]
+              arguments:
+                values: ["road", "rail", "sea"]
       - name: passengers
         data_tests: [not_null]
       - name: passages

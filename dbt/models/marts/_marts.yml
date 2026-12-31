@@ -9,7 +9,8 @@ models:
       - name: day_type
         data_tests:
           - accepted_values:
-              values: ["weekday", "weekend"]
+              arguments:
+                values: ["weekday", "weekend"]
       - name: avg_passengers_per_day
         data_tests: [not_null]
 
