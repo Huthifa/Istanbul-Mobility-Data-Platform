@@ -41,3 +41,22 @@ jobs:
 
       - name: terraform apply
         run: terraform apply -input=false -auto-approve -no-color
+
+      # After the infrastructure: rebuild every dbt model in prod and run all data tests
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dbt
+        working-directory: dbt
+        run: python -m pip install --quiet -r requirements.txt
+
+      - uses: aws-actions/configure-aws-credentials@v5
+        with:
+          role-to-assume: arn:aws:iam::885069197789:role/imdp-gha-dbt-prod
+          aws-region: eu-north-1
+
+      - name: dbt build in prod
+        working-directory: dbt
+        run: dbt build --target prod
+

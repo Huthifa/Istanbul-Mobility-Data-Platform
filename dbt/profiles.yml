@@ -13,6 +13,16 @@ imdp:
       s3_data_dir: s3://imdp-clean-885069197789/dbt/          # where mart tables are stored
       s3_data_naming: schema_table
       threads: 4
+    ci:
+      type: athena
+      region_name: eu-north-1
+      database: awsdatacatalog
+      schema: ci                                              # used by pull request checks; overwritten each run
+      work_group: imdp
+      s3_staging_dir: s3://imdp-athena-results-885069197789/dbt/
+      s3_data_dir: s3://imdp-clean-885069197789/dbt/
+      s3_data_naming: schema_table
+      threads: 4
     prod:
       type: athena
       region_name: eu-north-1
