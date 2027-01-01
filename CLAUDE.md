@@ -52,12 +52,26 @@ I am learning. The goal is that I understand everything in this repo, not that i
   clean → Athena `INSERT INTO clean_hourly_transport ... WHERE year/month` → waits for the result. Idempotent.
   Manual (re)conversion: invoke with `{"year": "2024", "month": "09"}`.
 - **Clean table** `clean_hourly_transport`: typed Parquet (Snappy), partitions year/month registered by `INSERT INTO`
-  (no projection). `road_type` dropped (same as `transport_type_id`). Traffic data stays raw JSON; dbt reads it directly.- **Lake:** S3 `raw` → `clean` (Parquet, typed, converted by Athena) → dbt marts in Athena.
-  Glue partition projection on clean tables.
-- **Transform:** dbt-athena in `dbt/`. Schemas: `dev_huthifa` (me), `prod` (pipeline), `pr_<n>` (CI).
+  (no projection). `road_type` dropped (same as `transport_type_id`). Traffic data stays raw JSON; dbt reads it directly.
+- **Lake:** S3 `raw` (gzipped CSV / JSON, partition projection) → `clean` (Parquet, converted by Athena) → dbt marts.
+- **Transform:** dbt-athena in `dbt/` (run from that folder). Targets/schemas: `dev_huthifa` (me, default),
+  `ci` (PR checks), `prod` (what the report reads). Staging = views; marts = Parquet tables in
+  `s3://imdp-clean-885069197789/dbt/<schema>/<table>/`. The Athena workgroup must NOT enforce its settings
+  (`enforce_workgroup_configuration = false`), otherwise dbt puts tables in the results bucket, which deletes
+  everything after 7 days. Reliable transport range = variable `transport_reliable_until` in `dbt_project.yml`.
+- **Data tests** (`dbt build` runs them): generic tests in `models/*/_*.yml`; singular tests in `dbt/tests/`.
+  Fail: negative counts, duplicate rows in marts, a missing month. Warn: volume collapse (flags the 2020–2021
+  curfews, all explainable), missing traffic days (~27 known), API entries without a date (fetch of 2026-12-22).
+  Source freshness on the daily traffic feed: warn after 2 days, error after 4.
+- **dbt in CI/CD:** PRs run `dbt build --target ci` (role `imdp-gha-dbt-ci`, may only write the `ci` database).
+  Merges run `dbt build --target prod` after terraform apply (role `imdp-gha-dbt-prod`, only `prod`).
+  `dbt-daily.yml` runs after every successful ingest: freshness + `dbt build --select tag:daily` (live traffic
+  models and the Q4 mart only; the transport archive is frozen, so its marts rebuild only on merges).
+  It shares the concurrency group `deploy` with deploy.yml, so prod is never built twice at once.
+  dbt version pinned in `dbt/requirements.txt` (same as my laptop).
 - **Report:** `report/` builds a static HTML page published to GitHub Pages.
-- **Alerts:** SNS topic `imdp-alerts` emails me: CloudWatch alarm `imdp-convert-errors`, and the ingest workflow
-  publishes there when it fails (`ingest/alert.py`). Email address lives in `infra/terraform.tfvars` (gitignored).
+- **Alerts:** SNS topic `imdp-alerts` emails me: CloudWatch alarm `imdp-convert-errors`; the ingest workflow
+  (`ingest/alert.py`) and dbt-daily publish there when they fail. Email address lives in `infra/terraform.tfvars` (gitignored).
 
 ## Data notes
 
@@ -92,7 +106,7 @@ notebooks/        Day 0 exploration
 - **CI/CD (GitHub-hosted runners):** `ci.yml` on every PR: ruff, unit tests, terraform fmt/validate/plan
   (role `imdp-gha-plan`, ReadOnlyAccess, plan with `-lock=false`), plan posted as a PR comment.
   `deploy.yml` on every merge to `main`: terraform apply (role `imdp-gha-deploy`, AdministratorAccess).
-  Checks `test` and `terraform` are required to merge.
+  Checks `test`, `dbt` and `terraform` are required to merge.
 - The deploy role only trusts `...:environment:production`; the `production` environment only allows `main`.
   So the ingest workflow (main, no environment) can't use it. Plan role trusts `...:pull_request`.
 - **I don't run `terraform apply` from my laptop any more** (only `plan`). Exception: changes CI can't make
