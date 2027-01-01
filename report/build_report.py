@@ -83,13 +83,14 @@ def q1_finding(q1):
 
 
 def q2_finding(q2):
-    yearly = q2.groupby(q2.month_start.dt.year)["passengers"].sum()
-    months = q2.groupby(q2.month_start.dt.year)["month_start"].nunique()
-    full = yearly[months == 12]
-    first, last = full.index.min(), full.index.max()
-    change = 100 * (full[last] - full[first]) / full[first]
-    return (f"Public transport grew from {full[first] / 1e9:.2f} billion passengers in {first} "
-            f"to {full[last] / 1e9:.2f} billion in {last} ({change:+.0f}%)")
+    """Compare the latest January with January 2020 (before COVID), and name the low point."""
+    monthly = q2.groupby("month_start")["passengers"].sum()
+    januaries = monthly[monthly.index.month == 1]
+    first, last = januaries.index.min(), januaries.index.max()
+    change = 100 * (januaries[last] - januaries[first]) / januaries[first]
+    direction = "above" if change >= 0 else "below"
+    return (f"Ridership is {abs(change):.0f}% {direction} pre-COVID levels (January {last.year} vs January "
+            f"{first.year}), after collapsing to {monthly.min() / 1e6:.0f}M passengers in {monthly.idxmin():%B %Y}")
 
 
 def q3_finding(q3):
@@ -118,6 +119,7 @@ def q4_finding(q4):
 def q1_chart(q1):
     fig = px.line(q1.sort_values("travel_hour"), x="travel_hour", y="avg_passengers_per_day",
                   color="transport_mode", line_dash="day_type", color_discrete_map=MODE_COLORS,
+                  line_dash_map={"weekday": "solid", "weekend": "dot"},
                   labels={"travel_hour": "Hour of day", "avg_passengers_per_day": "Passengers per day (avg)",
                           "transport_mode": "Mode", "day_type": "Day type"})
     fig.update_xaxes(dtick=2)
@@ -155,11 +157,12 @@ def q4_chart(q4):
 
 SECTIONS = [
     ("Q1. When are the busiest hours on road, rail and sea?", q1_finding, q1_chart,
-     "Average passengers per day for each hour, Jan 2020 – Jul 2024. Solid = weekday, dashed = weekend."),
+     "Average passengers per day for each hour, Jan 2020 – Jul 2024. Solid = weekday, dotted = weekend."),
     ("Q2. How has public transport use changed over time?", q2_finding, q2_chart,
      "Passengers per month and mode. The dips in spring 2020 and 2021 are the COVID lockdowns."),
     ("Q3. Does heavy traffic go with more or fewer public transport trips?", q3_finding, q3_chart,
-     "One dot per day, Jan 2020 – Jul 2024: total passengers vs the daily traffic index."),
+     ("One dot per day, Jan 2020 – Jul 2024. Lockdown days sit bottom-left: when people stayed home, both "
+      "traffic and public transport fell, which drives much of this correlation.")),
     ("Q4 (live). How does this week's traffic compare with earlier years?", q4_finding, q4_chart,
      "The last 7 complete days vs the average of the same ISO week and weekday since 2016. Updated daily."),
 ]

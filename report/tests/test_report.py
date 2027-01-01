@@ -40,10 +40,10 @@ def test_q1_finding_names_the_peak():
     assert q1_finding(q1).startswith("Weekday rush hour is 18:00")
 
 
-def test_q2_finding_uses_full_years():
+def test_q2_finding_compares_januaries():
     _, q2, *_ = sample_frames()
     text = q2_finding(q2)
-    assert "in 2020" in text and "in 2023" in text and "+150%" in text
+    assert "150% above pre-COVID levels (January 2023 vs January 2020)" in text
 
 
 def test_q3_finding_reports_correlation():
