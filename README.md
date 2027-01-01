@@ -76,8 +76,7 @@ missed day fills itself in.
 
 ## Real numbers
 
-| | |
-|---|---|
+| Metric | Value |
 | Rows ingested | **701.7 million** (hourly transport, Jan 2020 – Oct 2024) + daily traffic since 2016 |
 | Raw size | 68 GB CSV → **8.9 GB** gzipped in S3 (7× smaller) |
 | Full backfill | ~1 hour from home internet |
