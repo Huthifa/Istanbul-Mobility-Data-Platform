@@ -85,8 +85,7 @@ missed day fills itself in.
 | Whole-dataset query (passengers per month) | 1.43 GB scanned, 1.8 s, $0.007 on Parquet (8.36 GB, 9 s on raw) |
 | dbt | 7 models (3 staging views, 4 marts), 27 data tests, source freshness |
 | Daily pipeline | ingest ~4 min on the runner → dbt + report ~1 min on GitHub Actions |
-| Cost | **≈ $0.30–0.40 / month** (estimated from storage: ~9 GB raw + Parquet in S3 at $0.023/GB). Athena for the daily run: well under $0.01. Lambda, SNS, CloudWatch: within the free tier. Nothing runs when idle. |
-
+| Cost | **$0.56 in Dec 2026**, the build month (Athena $0.38 incl. backfill conversion and development queries, S3 $0.18, Lambda $0.00; Cost Explorer, credits excluded). Steady state: **~$0.40/month**, almost all S3 storage; nothing runs when idle. |
 ## Data quality
 
 Tests that **fail** the build: null or negative counts, duplicate rows in the marts, a month missing from the
